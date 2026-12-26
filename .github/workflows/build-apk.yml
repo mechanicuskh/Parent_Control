@@ -19,7 +19,33 @@ jobs:
         run: |
           unzip -o ParentControl_Mobile_Build.zip -d source
           test -f source/ParentControl/settings.gradle.kts
+      - name: Fix Java and Kotlin compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
 
+          p = Path("source/ParentControl/app/build.gradle.kts")
+          s = p.read_text()
+
+          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
+              s = s.replace(
+                  "android {",
+                  """android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          """,
+                  1
+              )
+
+          p.write_text(s)
+          print("Gradle configuration updated")
+          PY
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
