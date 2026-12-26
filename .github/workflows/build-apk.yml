@@ -10,6 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -19,34 +20,76 @@ jobs:
           unzip -o ParentControl_Mobile_Build.zip -d source
           test -f source/ParentControl/settings.gradle.kts
           test -f source/ParentControl/app/build.gradle.kts
+          test -f source/ParentControl/app/src/main/java/com/example/parentcontrol/MainActivity.kt
 
-      - name: Fix Java and Kotlin compatibility
+      - name: Fix Android project
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          p = Path("source/ParentControl/app/build.gradle.kts")
+          root = Path("source/ParentControl")
+
+          # Fix Java and Kotlin JVM targets
+          p = root / "app/build.gradle.kts"
           s = p.read_text()
 
           if "compileOptions {" not in s:
               s = re.sub(
                   r'android\s*\{',
-                  'android {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n',
-                  s, count=1
+                  '''android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          ''',
+                  s,
+                  count=1
               )
 
           if "kotlinOptions {" not in s:
               s = re.sub(
                   r'android\s*\{',
-                  'android {\n    kotlinOptions {\n        jvmTarget = "17"\n    }\n',
-                  s, count=1
+                  '''android {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          ''',
+                  s,
+                  count=1
               )
 
-          s = s.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
-          s = s.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
+          s = s.replace(
+              "JavaVersion.VERSION_1_8",
+              "JavaVersion.VERSION_17"
+          )
+          s = s.replace(
+              'jvmTarget = "1.8"',
+              'jvmTarget = "17"'
+          )
+
           p.write_text(s)
-          print("Gradle compatibility settings updated")
+
+          # Fix Compose Card parameter order
+          p = root / "app/src/main/java/com/example/parentcontrol/MainActivity.kt"
+          s = p.read_text()
+
+          old = "Card(modifier, onClick = onClick,"
+          new = "Card(onClick = onClick, modifier = modifier,"
+
+          if old in s:
+              s = s.replace(old, new, 1)
+              p.write_text(s)
+              print("Compose Card call fixed")
+          elif new in s:
+              print("Compose Card call already fixed")
+          else:
+              raise SystemExit(
+                  "ERROR: Expected Card call was not found. "
+                  "Source file needs inspection."
+              )
+
+          print("Project configuration updated")
           PY
 
       - name: Set up Java
