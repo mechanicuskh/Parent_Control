@@ -17,7 +17,7 @@ jobs:
 
       - name: Unpack project
         run: |
-          unzip -o ParentControl_v0.2.0.zip -d source
+          unzip -o ParentControl_v0.3.0.zip -d source
           test -f source/ParentControl/settings.gradle.kts
           test -f source/ParentControl/app/build.gradle.kts
           test -f source/ParentControl/app/src/main/java/com/example/parentcontrol/MainActivity.kt
