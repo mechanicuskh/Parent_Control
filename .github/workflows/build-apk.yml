@@ -1,90 +1,72 @@
 name: Build ParentControl APK
 
 on:
-workflow_dispatch:
-push:
-paths:
-- 'ParentControl_Mobile_Build.zip'
-- '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+  push:
+    paths:
+      - "ParentControl_Mobile_Build.zip"
+      - ".github/workflows/build-apk.yml"
 
 jobs:
-build:
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
+      - name: Unpack project
+        run: |
+          unzip -o ParentControl_Mobile_Build.zip -d source
+          test -f source/ParentControl/settings.gradle.kts
+          test -f source/ParentControl/app/build.gradle.kts
 
-  - name: Unpack project
-    run: |
-      unzip -o ParentControl_Mobile_Build.zip -d source
-      test -f source/ParentControl/settings.gradle.kts
-      test -f source/ParentControl/app/build.gradle.kts
+      - name: Fix Java and Kotlin compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
 
-  - name: Fix Java and Kotlin compatibility
-    run: |
-      python3 - <<'PY'
-      from pathlib import Path
-      import re
+          p = Path("source/ParentControl/app/build.gradle.kts")
+          s = p.read_text()
 
-      p = Path("source/ParentControl/app/build.gradle.kts")
-      s = p.read_text()
+          if "compileOptions {" not in s:
+              s = re.sub(
+                  r'android\s*\{',
+                  'android {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n',
+                  s, count=1
+              )
 
-      java_options = '''
-          compileOptions {
-              sourceCompatibility = JavaVersion.VERSION_17
-              targetCompatibility = JavaVersion.VERSION_17
-          }
-      '''
+          if "kotlinOptions {" not in s:
+              s = re.sub(
+                  r'android\s*\{',
+                  'android {\n    kotlinOptions {\n        jvmTarget = "17"\n    }\n',
+                  s, count=1
+              )
 
-      kotlin_options = '''
-          kotlinOptions {
-              jvmTarget = "17"
-          }
-      '''
+          s = s.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
+          s = s.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
+          p.write_text(s)
+          print("Gradle compatibility settings updated")
+          PY
 
-      if "compileOptions {" not in s:
-          s = re.sub(r'android\s*\{', lambda m: m.group(0) + java_options, s, count=1)
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
-      if "kotlinOptions {" not in s:
-          s = re.sub(r'android\s*\{', lambda m: m.group(0) + kotlin_options, s, count=1)
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
-      s = re.sub(
-          r'sourceCompatibility\s*=\s*JavaVersion\.VERSION_1_8',
-          'sourceCompatibility = JavaVersion.VERSION_17', s
-      )
-      s = re.sub(
-          r'targetCompatibility\s*=\s*JavaVersion\.VERSION_1_8',
-          'targetCompatibility = JavaVersion.VERSION_17', s
-      )
-      s = re.sub(
-          r'jvmTarget\s*=\s*"1\.8"',
-          'jvmTarget = "17"', s
-      )
+      - name: Build APK
+        working-directory: source/ParentControl
+        run: gradle assembleDebug
 
-      p.write_text(s)
-      print("Updated Java/Kotlin targets to JVM 17")
-      print(s)
-      PY
-
-  - name: Set up Java
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: '17'
-
-  - name: Set up Gradle
-    uses: gradle/actions/setup-gradle@v4
-    with:
-      gradle-version: '8.9'
-
-  - name: Build APK
-    working-directory: source/ParentControl
-    run: gradle assembleDebug
-
-  - name: Upload APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: ParentControl-debug-apk
-      path: source/ParentControl/app/build/outputs/apk/debug/app-debug.apk
-      if-no-files-found: error
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParentControl-debug-apk
+          path: source/ParentControl/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
